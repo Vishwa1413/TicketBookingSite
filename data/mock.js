@@ -154,7 +154,22 @@ export async function getAllMovies() {
             console.error('Error fetching all movies:', error);
             return [];
         }
-        return data || [];
+
+        // Determine which movies currently have at least one show row. A movie with no shows
+        // (genuinely upcoming, not yet synced, or past its theatrical run) has nothing bookable,
+        // so it must not appear in the "Now Showing" section.
+        let movieIdsWithShows = new Set();
+        const { data: showsData, error: showsError } = await supabase
+            .from('shows')
+            .select('movie_id');
+        if (!showsError && showsData) {
+            movieIdsWithShows = new Set(showsData.map((s) => s.movie_id));
+        }
+
+        return (data || []).map((movie) => ({
+            ...movie,
+            has_shows: movieIdsWithShows.has(movie.id),
+        }));
     } catch (err) {
         console.error('Error fetching all movies:', err);
         return [];
@@ -165,7 +180,7 @@ export async function getMovieDetails(movieId) {
     try {
         let { data: movie, error: movieError } = await supabase
             .from('movies')
-            .select('id, title, poster_url, language, description, director, cast_names, runtime, certificate, trailer_key')
+            .select('id, title, poster_url, language, description, director, cast_names, runtime, certificate, trailer_key, release_date')
             .eq('id', Number(movieId))
             .single();
 
@@ -174,7 +189,7 @@ export async function getMovieDetails(movieId) {
             console.warn('trailer_key column not found, querying without it.');
             const retry = await supabase
                 .from('movies')
-                .select('id, title, poster_url, language, description, director, cast_names, runtime, certificate')
+                .select('id, title, poster_url, language, description, director, cast_names, runtime, certificate, release_date')
                 .eq('id', Number(movieId))
                 .single();
             movie = retry.data;

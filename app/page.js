@@ -55,6 +55,10 @@ export default function HomePage() {
 
     const nowShowing = useMemo(() => {
         return filteredMovies.filter(m => {
+            // A movie is "Now Showing" only when it currently has at least one show scheduled.
+            // A movie that has released but has zero shows (not yet synced today, or pulled after
+            // its theatrical run) must not appear here.
+            if (!m.has_shows) return false;
             if (!m.release_date) return true;
             const release = new Date(m.release_date + 'T00:00:00');
             return release <= today;
@@ -63,6 +67,9 @@ export default function HomePage() {
 
     const comingSoon = useMemo(() => {
         return filteredMovies.filter(m => {
+            // Only future-dated movies belong in "Coming Soon". A movie that has already released
+            // but now has zero shows is effectively no longer available to book, so it appears in
+            // neither section.
             if (!m.release_date) return false;
             const release = new Date(m.release_date + 'T00:00:00');
             return release > today;

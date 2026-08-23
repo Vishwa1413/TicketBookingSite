@@ -13,6 +13,44 @@ const supabase = createClient(
     process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
+// How many days a movie is assumed to remain in Tamil Nadu theaters after release before its
+// shows are pulled (bookability removed). See the theatrical-run cleanup step below.
+const THEATRICAL_RUN_DAYS = 28;
+
+// Returns a local calendar date string (YYYY-MM-DD) for the given Date.
+function toLocalDateString(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+// Returns today's local date as a YYYY-MM-DD string.
+function getTodayString() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return toLocalDateString(today);
+}
+
+// Returns a local date string N days ago (used for the theatrical-run cutoff).
+function getDaysAgoString(days) {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setTime(date.getTime() - days * 24 * 60 * 60 * 1000);
+    return toLocalDateString(date);
+}
+
+// A movie is considered "released" (and thus gets bookable showtimes) once its release date has
+// arrived (today or in the past). Future-dated "Coming Soon" movies must stay with zero shows.
+// A missing release date is treated as released so existing behavior is preserved.
+function isMovieReleased(releaseDate) {
+    if (!releaseDate) return true;
+    const release = new Date(`${releaseDate}T00:00:00`);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return release <= today;
+}
+
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -256,8 +294,11 @@ async function syncMovies() {
 
             inserted++;
 
-            // Auto-create shows for this new movie across all theaters
-            if (allTheaterIds.length > 0 && insertedMovie) {
+            // Auto-create shows for this new movie across all theaters. Only create shows for
+            // movies that have actually released (release_date is today or in the past) —
+            // future-dated "Coming Soon" movies must have zero bookable shows until their
+            // release day arrives.
+            if (isMovieReleased(movie.release_date) && allTheaterIds.length > 0 && insertedMovie) {
                 let showsCreated = 0;
                 const showRows = allTheaterIds.map(theaterId => ({
                     theater_id: theaterId,
@@ -368,6 +409,121 @@ async function syncMovies() {
     }
 
     console.log(`Backfill complete. Updated: ${backfilled} movies.`);
+
+    // --- Release-date catch-up: create shows for movies that have just reached their release date ---
+    // Movies inserted earlier with a future release_date get no shows until release day. On the
+    // first daily sync run on/after their release, this step creates their shows so they become
+    // bookable. The lower bound (>= cutoff) ensures we never re-create shows that the theatrical
+    // cleanup step below has just removed (movies more than THEATRICAL_RUN_DAYS old).
+    console.log('\n--- Creating shows for movies that have reached their release date ---');
+    let caughtUpMovies = 0;
+    try {
+        const todayStr = getTodayString();
+        const cutoffStr = getDaysAgoString(THEATRICAL_RUN_DAYS);
+
+        const { data: releasedMovies, error: releasedError } = await supabase
+            .from('movies')
+            .select('id, title')
+            .gte('release_date', cutoffStr)
+            .lte('release_date', todayStr);
+
+        if (releasedError) {
+            console.log('Warning: Could not query released movies for catch-up:', releasedError.message);
+        } else if (releasedMovies && releasedMovies.length > 0) {
+            for (const movie of releasedMovies) {
+                try {
+                    const { count, error: countError } = await supabase
+                        .from('shows')
+                        .select('id', { count: 'exact' })
+                        .eq('movie_id', movie.id);
+                    if (countError) {
+                        console.log(`Warning: Could not count shows for ${movie.title}:`, countError.message);
+                        continue;
+                    }
+                    if (count && count > 0) continue; // already has shows
+
+                    if (allTheaterIds.length === 0) continue;
+
+                    let showsCreated = 0;
+                    const showRows = allTheaterIds.map(theaterId => ({
+                        theater_id: theaterId,
+                        movie_id: movie.id,
+                        show_time: showTimes[Math.floor(Math.random() * showTimes.length)],
+                        price: Math.floor(Math.random() * 151) + 150, // 150 to 300
+                    }));
+
+                    for (let i = 0; i < showRows.length; i += 50) {
+                        try {
+                            const batch = showRows.slice(i, i + 50);
+                            const { error: showError } = await supabase.from('shows').insert(batch);
+                            if (showError) {
+                                console.log(`Warning: Failed to create shows batch for ${movie.title}:`, showError.message);
+                            } else {
+                                showsCreated += batch.length;
+                            }
+                        } catch (err) {
+                            console.log(`Warning: Error creating shows batch for ${movie.title}:`, err.message);
+                        }
+                    }
+
+                    if (showsCreated > 0) {
+                        caughtUpMovies++;
+                        console.log(`Created ${showsCreated} shows for released movie ${movie.title}`);
+                    }
+                } catch (err) {
+                    console.log(`Warning: Release-date catch-up failed for movie ${movie.title}:`, err.message);
+                }
+            }
+            console.log(`Release-date catch-up complete. Created shows for ${caughtUpMovies} newly released movie(s).`);
+        } else {
+            console.log('Release-date catch-up complete. No released movies were missing shows.');
+        }
+    } catch (err) {
+        console.log('Warning: Release-date catch-up step failed:', err.message);
+    }
+
+    // --- Remove shows for movies that have finished their theatrical run ---
+    // Real Tamil movies usually run in Tamil Nadu theaters for ~3-4 weeks (28 days) after release.
+    // Past that, they are typically pulled for newer releases. We delete all shows (removing
+    // showtimes/bookability) but keep the movie row itself intact so existing bookings' history,
+    // confirmations, and PDFs still reference valid movie data.
+    // This uses a 28-day heuristic since there's no real data source for exactly when a movie is
+    // pulled from Tamil Nadu theaters — this can be adjusted via THEATRICAL_RUN_DAYS if needed.
+    console.log('\n--- Removing shows for movies past their theatrical run ---');
+    let removedMoviesCount = 0;
+    const removedMovieTitles = [];
+    try {
+        const cutoffStr = getDaysAgoString(THEATRICAL_RUN_DAYS);
+
+        const { data: oldMovies, error: oldMoviesError } = await supabase
+            .from('movies')
+            .select('id, title')
+            .lt('release_date', cutoffStr);
+
+        if (oldMoviesError) {
+            console.log('Warning: Could not query movies past their theatrical run:', oldMoviesError.message);
+        } else if (oldMovies && oldMovies.length > 0) {
+            for (const movie of oldMovies) {
+                const { error: deleteError } = await supabase
+                    .from('shows')
+                    .delete()
+                    .eq('movie_id', movie.id);
+                if (deleteError) {
+                    console.log(`Warning: Failed to remove shows for ${movie.title}:`, deleteError.message);
+                } else {
+                    removedMoviesCount++;
+                    removedMovieTitles.push(movie.title);
+                }
+            }
+        }
+    } catch (err) {
+        console.log('Warning: Theatrical-run cleanup step failed:', err.message);
+    }
+    if (removedMovieTitles.length > 0) {
+        console.log(`Removed shows for ${removedMoviesCount} movies past their theatrical run: ${removedMovieTitles.join(', ')}`);
+    } else {
+        console.log('Theatrical-run cleanup complete. No movies found past their theatrical run.');
+    }
 }
 
 syncMovies().catch((err) => {

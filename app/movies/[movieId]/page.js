@@ -188,6 +188,11 @@ export default function MovieDetailPage() {
         );
     }
 
+    const movieReleaseDate = movie?.release_date ? new Date(movie.release_date + 'T00:00:00') : null;
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
+    const isUpcomingRelease = !!movieReleaseDate && movieReleaseDate > todayDate;
+
     const groupedByDistrict = showtimes.reduce((acc, show) => {
         if (!acc[show.district_name]) {
             acc[show.district_name] = [];
@@ -452,7 +457,11 @@ export default function MovieDetailPage() {
 
             {showtimes.length === 0 ? (
                 <div className="error-state dark:bg-gradient-to-br dark:from-gray-800 dark:to-gray-900 dark:border-gray-700">
-                    <p className="text-gray-600 dark:text-gray-400 text-lg">No shows currently scheduled for this movie.</p>
+                    {isUpcomingRelease ? (
+                        <p className="text-gray-600 dark:text-gray-400 text-lg">Booking not open yet — check back closer to the release date</p>
+                    ) : (
+                        <p className="text-gray-600 dark:text-gray-400 text-lg">This movie is no longer showing in theaters</p>
+                    )}
                     <Link href="/movies" className="text-[#C21807] dark:text-[#FF6B6B] font-semibold mt-4 inline-block hover:underline">Browse other movies</Link>
                 </div>
             ) : (
