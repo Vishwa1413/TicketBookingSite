@@ -75,6 +75,10 @@ export default function CheckoutPage() {
                 total_amount: total,
                 payment_status: 'completed',
                 user_email: user.email,
+                // The app currently only supports booking today's showtimes (no date picker exists
+                // in the booking flow), so show_date is set to the booking date itself — this
+                // accurately represents which calendar day the show is happening.
+                show_date: new Date().toISOString().split('T')[0],
             })
             .select('id')
             .single();
