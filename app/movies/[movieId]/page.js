@@ -25,6 +25,13 @@ function formatRelativeDate(dateStr) {
     return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+// Formats a YYYY-MM-DD date string as a long, friendly date like "September 15, 2026".
+function formatLongDate(dateStr) {
+    if (!dateStr) return '';
+    const date = new Date(dateStr + 'T00:00:00');
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
 function StarRating({ rating, interactive, onChange, size }) {
     const starSize = size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
     return (
@@ -57,6 +64,10 @@ export default function MovieDetailPage() {
     const [showTrailer, setShowTrailer] = useState(false);
     const [showReviews, setShowReviews] = useState(false);
     const [copied, setCopied] = useState(false);
+    // "Notify Me" state for Coming Soon movies
+    const [notifyRequested, setNotifyRequested] = useState(false);
+    const [notifySubmitting, setNotifySubmitting] = useState(false);
+    const [notifyError, setNotifyError] = useState('');
 
     // Reviews state
     const [reviews, setReviews] = useState([]);
@@ -100,6 +111,25 @@ export default function MovieDetailPage() {
         fetchMovie();
         fetchReviews();
     }, [movieId, fetchReviews]);
+
+    // If logged in, check whether this user already has a "Notify Me" request for this movie.
+    useEffect(() => {
+        if (!user) return;
+        let cancelled = false;
+        const checkNotify = async () => {
+            const { data, error } = await supabase
+                .from('notify_requests')
+                .select('id')
+                .eq('movie_id', Number(movieId))
+                .eq('user_email', user.email)
+                .maybeSingle();
+            if (!error && data && !cancelled) {
+                setNotifyRequested(true);
+            }
+        };
+        checkNotify();
+        return () => { cancelled = true; };
+    }, [movieId, user]);
 
     const avgRating = reviews.length > 0
         ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
@@ -165,6 +195,22 @@ export default function MovieDetailPage() {
         setUserRating(0);
         setUserComment('');
         setSubmitError('');
+    };
+
+    const handleNotifyMe = async () => {
+        if (!user) return;
+        setNotifySubmitting(true);
+        setNotifyError('');
+        const { error } = await supabase
+            .from('notify_requests')
+            .insert({ movie_id: Number(movieId), user_email: user.email });
+        if (error && error.code !== '23505') {
+            setNotifyError('Failed to register your request. Please try again.');
+        } else {
+            // Either inserted, or already requested (unique constraint) — either way they're registered.
+            setNotifyRequested(true);
+        }
+        setNotifySubmitting(false);
     };
 
     if (loading) {
@@ -458,7 +504,28 @@ export default function MovieDetailPage() {
             {showtimes.length === 0 ? (
                 <div className="error-state dark:bg-gradient-to-br dark:from-gray-800 dark:to-gray-900 dark:border-gray-700">
                     {isUpcomingRelease ? (
-                        <p className="text-gray-600 dark:text-gray-400 text-lg">Booking not open yet — check back closer to the release date</p>
+                        <>
+                            <p className="text-gray-600 dark:text-gray-400 text-lg">
+                                Booking opens closer to the release date: {formatLongDate(movie.release_date)}
+                            </p>
+                            {user && !notifyRequested && (
+                                <button
+                                    onClick={handleNotifyMe}
+                                    disabled={notifySubmitting}
+                                    className="btn-primary mt-4 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {notifySubmitting ? 'Saving...' : '🔔 Notify Me When Booking Opens'}
+                                </button>
+                            )}
+                            {user && notifyRequested && (
+                                <p className="mt-4 text-green-600 dark:text-green-400 font-medium">
+                                    ✓ You'll be notified when tickets open
+                                </p>
+                            )}
+                            {notifyError && (
+                                <p className="mt-2 text-red-600 dark:text-red-400 text-sm">{notifyError}</p>
+                            )}
+                        </>
                     ) : (
                         <p className="text-gray-600 dark:text-gray-400 text-lg">This movie is no longer showing in theaters</p>
                     )}

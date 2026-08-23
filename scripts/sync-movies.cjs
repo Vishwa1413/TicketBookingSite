@@ -6,6 +6,7 @@
 
 require('dotenv').config({ path: '.env.local' });
 const { createClient } = require('@supabase/supabase-js');
+const nodemailer = require('nodemailer');
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY;
 const supabase = createClient(
@@ -53,6 +54,69 @@ function isMovieReleased(releaseDate) {
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Sends a "tickets now open" email to every user who requested a notification for this movie and
+// hasn't been notified yet, then marks each row notified=true so they are not emailed again.
+// Uses the same nodemailer/Gmail pattern as the rest of the app (EMAIL_USER / EMAIL_APP_PASSWORD).
+// Each send is wrapped in its own try/catch so one failure doesn't stop the rest, with a small
+// delay between emails to avoid rate limits.
+async function notifyUsersBookingOpened(movie) {
+    let sentCount = 0;
+    try {
+        const { data: notifyRequests, error: queryError } = await supabase
+            .from('notify_requests')
+            .select('id, user_email')
+            .eq('movie_id', movie.id)
+            .eq('notified', false);
+
+        if (queryError) {
+            console.log(`Warning: Could not query notify requests for ${movie.title}:`, queryError.message);
+            return sentCount;
+        }
+
+        for (const request of notifyRequests || []) {
+            try {
+                const transporter = nodemailer.createTransport({
+                    service: 'gmail',
+                    auth: {
+                        user: process.env.EMAIL_USER,
+                        pass: process.env.EMAIL_APP_PASSWORD,
+                    },
+                });
+
+                await transporter.sendMail({
+                    from: `"Watch Your Show" <${process.env.EMAIL_USER}>`,
+                    to: request.user_email,
+                    subject: `🎬 Tickets now open for ${movie.title}!`,
+                    html: `<div style="font-family: sans-serif; padding: 20px; max-width: 500px;">
+                        <h2 style="color: #C21807;">Watch Your Show</h2>
+                        <h3>🎬 Tickets now open for ${movie.title}!</h3>
+                        <p>Good news — booking for <strong>${movie.title}</strong> is now open.</p>
+                        <p>Head over to the site, log in, and book your seats before they're gone.</p>
+                        <p style="margin-top: 20px; color: #666;">Thank you for visiting — enjoy the show!</p>
+                      </div>`,
+                });
+
+                const { error: updateError } = await supabase
+                    .from('notify_requests')
+                    .update({ notified: true })
+                    .eq('id', request.id);
+                if (updateError) {
+                    console.log(`Warning: Could not mark ${request.user_email} as notified for ${movie.title}:`, updateError.message);
+                } else {
+                    sentCount++;
+                }
+            } catch (err) {
+                console.log(`Warning: Failed to send booking-open email to ${request.user_email} for ${movie.title}:`, err.message);
+            }
+
+            await sleep(200); // small delay between emails to avoid rate limits
+        }
+    } catch (err) {
+        console.log(`Warning: Notification step failed for ${movie.title}:`, err.message);
+    }
+    return sentCount;
 }
 
 async function fetchTamilMovies(endpoint) {
@@ -417,6 +481,7 @@ async function syncMovies() {
     // cleanup step below has just removed (movies more than THEATRICAL_RUN_DAYS old).
     console.log('\n--- Creating shows for movies that have reached their release date ---');
     let caughtUpMovies = 0;
+    let totalNotifySent = 0;
     try {
         const todayStr = getTodayString();
         const cutoffStr = getDaysAgoString(THEATRICAL_RUN_DAYS);
@@ -469,12 +534,18 @@ async function syncMovies() {
                     if (showsCreated > 0) {
                         caughtUpMovies++;
                         console.log(`Created ${showsCreated} shows for released movie ${movie.title}`);
+
+                        // Booking is now open for this movie — email anyone who asked to be notified.
+                        const sent = await notifyUsersBookingOpened(movie);
+                        totalNotifySent += sent;
+                        console.log(`Sent ${sent} booking-open notification email(s) for ${movie.title}.`);
                     }
                 } catch (err) {
                     console.log(`Warning: Release-date catch-up failed for movie ${movie.title}:`, err.message);
                 }
             }
             console.log(`Release-date catch-up complete. Created shows for ${caughtUpMovies} newly released movie(s).`);
+            console.log(`Sent notification emails total: ${totalNotifySent}.`);
         } else {
             console.log('Release-date catch-up complete. No released movies were missing shows.');
         }
