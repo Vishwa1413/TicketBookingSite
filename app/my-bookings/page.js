@@ -14,6 +14,7 @@ export default function MyBookingsPage() {
     const [loading, setLoading] = useState(true);
     const [cancellingId, setCancellingId] = useState(null);
     const [cancelError, setCancelError] = useState('');
+    const [cancelToast, setCancelToast] = useState('');
 
     useEffect(() => {
         const fetchBookings = async () => {
@@ -35,7 +36,9 @@ export default function MyBookingsPage() {
             if (error) {
                 console.error('Error fetching bookings:', error);
             } else {
-                setBookings(data || []);
+                // Only show active (confirmed) bookings. Cancelled bookings stay in the database,
+                // but are filtered out of the view so past cancellations disappear from this page.
+                setBookings((data || []).filter((b) => b.status === 'confirmed'));
             }
             setLoading(false);
         };
@@ -48,13 +51,17 @@ export default function MyBookingsPage() {
     }
 
     // Parses a show_time string like "7:00 PM" into the total minutes from midnight, or null if invalid.
+    // Handles 12-hour AM/PM correctly — 12:00 PM = noon (720), 12:00 AM = midnight (0) — and is
+    // tolerant of extra/irregular whitespace, lowercase am/pm, and trailing spaces.
     function parseShowTimeToMinutes(timeStr) {
         if (!timeStr) return null;
-        const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+        const cleaned = String(timeStr).trim().toUpperCase().replace(/\s+/g, ' ');
+        const match = cleaned.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
         if (!match) return null;
         let hours = parseInt(match[1], 10);
         const minutes = parseInt(match[2], 10);
-        const meridiem = match[3].toUpperCase();
+        const meridiem = match[3];
+        if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
         if (meridiem === 'PM' && hours !== 12) hours += 12;
         if (meridiem === 'AM' && hours === 12) hours = 0;
         return hours * 60 + minutes;
@@ -70,10 +77,11 @@ export default function MyBookingsPage() {
     // datetime and this would compare against it directly.
     const canCancelBooking = (booking) => {
         if (booking.status !== 'confirmed') return false;
-        const showMinutes = parseShowTimeToMinutes(booking.shows?.show_time);
-        if (showMinutes === null) return true; // can't determine show time; allow cancellation
         const now = new Date();
         const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        const showMinutes = parseShowTimeToMinutes(booking.shows?.show_time);
+        // If the showtime can't be parsed, assume it may still be upcoming and allow cancellation.
+        if (showMinutes === null) return true;
         return showMinutes > nowMinutes;
     };
 
@@ -93,8 +101,11 @@ export default function MyBookingsPage() {
             console.error('Error cancelling booking:', error);
             setCancelError('Failed to cancel the booking. Please try again.');
         } else {
-            // Reflect the cancelled state immediately by updating the local list in place.
-            setBookings(prev => prev.map(b => (b.id === bookingId ? { ...b, status: 'cancelled' } : b)));
+            // The booking row stays in the DB with status='cancelled' (for record-keeping/admin), but
+            // remove it from the displayed list immediately and show a brief confirmation toast.
+            setBookings(prev => prev.filter((b) => b.id !== bookingId));
+            setCancelToast('Booking cancelled successfully');
+            setTimeout(() => setCancelToast(''), 2000);
         }
         setCancellingId(null);
     };
@@ -110,6 +121,12 @@ export default function MyBookingsPage() {
                         <span className="text-gray-700 dark:text-gray-300 font-medium">{t('myBookings')}</span>
                     </div>
                 </div>
+
+                {cancelToast && (
+                    <div className="mb-4 bg-green-50 dark:bg-green-900/30 border-2 border-green-100 dark:border-green-700 text-green-700 dark:text-green-300 px-4 py-3 rounded-xl text-sm font-medium animate-slide-up">
+                        {cancelToast}
+                    </div>
+                )}
 
                 {loading ? (
                     <div className="text-center py-20">
