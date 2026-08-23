@@ -49,7 +49,8 @@ export default function CheckoutPage() {
             const { data: bookings } = await supabase
                 .from('bookings')
                 .select('seats')
-                .eq('show_id', Number(showId));
+                .eq('show_id', Number(showId))
+                .eq('status', 'confirmed');
 
             if (bookings) {
                 const allBooked = bookings.flatMap(b =>

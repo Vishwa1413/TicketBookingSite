@@ -220,7 +220,8 @@ export async function getMovieDetails(movieId) {
                 const { data: bookings, error: bookingsError } = await supabase
                     .from('bookings')
                     .select('seats')
-                    .eq('show_id', show.id);
+                    .eq('show_id', show.id)
+                    .eq('status', 'confirmed');
 
                 if (!bookingsError && bookings) {
                     seatsBooked = bookings.reduce((sum, b) => {
