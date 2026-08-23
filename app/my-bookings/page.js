@@ -60,26 +60,21 @@ export default function MyBookingsPage() {
         return hours * 60 + minutes;
     }
 
-    // The "shows" table stores show_time only as a time-of-day string (e.g. "7:00 PM") with no date,
-    // and bookings don't store a show date either (shows are auto-generated without a specific date).
-    // We therefore use the booking's created_at date combined with the show's show_time as a
-    // reasonable proxy for when the show takes place, so the Cancel button can be hidden once a show
-    // has (approximately) already passed. In a real system the show row would store an actual datetime.
-    function getShowDateTimeForBooking(booking) {
-        const created = new Date(booking.created_at);
-        if (Number.isNaN(created.getTime())) return null;
-        const minutes = parseShowTimeToMinutes(booking.shows?.show_time);
-        if (minutes === null) return created; // fallback: use the booking timestamp itself
-        const dayStart = new Date(created.getFullYear(), created.getMonth(), created.getDate());
-        return new Date(dayStart.getTime() + minutes * 60000);
-    }
-
-    // A confirmed booking can only be cancelled while its (approximate) show time is still ahead.
+    // A confirmed booking can be cancelled while its showtime hasn't already started.
+    // Since the "shows" table stores show_time only as a time-of-day string (e.g. "7:00 PM") with
+    // no date column at all (verified: shows tables has no show_date / created_at), we cannot know
+    // which calendar day a screening falls on. Rather than using the booking's created_at date as a
+    // hard proxy (which would mark every older booking as "past" and hide Cancel everywhere), we
+    // compare the show's time-of-day against the current time-of-day — so a booking is cancellable
+    // until that day's showtime has started. In a real system the show row would store an actual
+    // datetime and this would compare against it directly.
     const canCancelBooking = (booking) => {
         if (booking.status !== 'confirmed') return false;
-        const showDateTime = getShowDateTimeForBooking(booking);
-        if (!showDateTime) return true; // couldn't determine; allow cancellation
-        return showDateTime > new Date();
+        const showMinutes = parseShowTimeToMinutes(booking.shows?.show_time);
+        if (showMinutes === null) return true; // can't determine show time; allow cancellation
+        const now = new Date();
+        const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        return showMinutes > nowMinutes;
     };
 
     const handleCancelBooking = async (bookingId) => {
