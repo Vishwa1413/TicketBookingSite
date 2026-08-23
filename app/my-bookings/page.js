@@ -100,9 +100,19 @@ export default function MyBookingsPage() {
                     </div>
                 )}
 
-                {loading ? (
-                    <div className="text-center py-20">
-                        <p className="text-gray-600 dark:text-gray-400 text-lg">{t('loadingBookings')}</p>
+                                {loading ? (
+                    <div className="space-y-6">
+                        {Array.from({ length: 3 }).map((_, index) => (
+                            <div key={index} className="card p-4 sm:p-6 flex flex-col sm:flex-row gap-4 sm:gap-6 animate-pulse">
+                                <div className="w-full sm:w-24 flex-shrink-0 h-36 bg-gray-300 dark:bg-gray-700 rounded-xl"></div>
+                                <div className="flex-1 min-w-0 space-y-3">
+                                    <div className="h-5 bg-gray-300 dark:bg-gray-700 rounded w-3/4"></div>
+                                    <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-1/2"></div>
+                                    <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-full"></div>
+                                    <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-5/6"></div>
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 ) : bookings.length === 0 ? (
                     <div className="text-center py-20">

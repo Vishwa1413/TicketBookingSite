@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { getMovieDetails } from '../../../data/mock';
-import { getMovieReviews } from '../../../data/db';
+import { getMovieReviews, getSimilarMovies } from '../../../data/db';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -75,8 +75,10 @@ export default function MovieDetailPage() {
     const [userRating, setUserRating] = useState(0);
     const [userComment, setUserComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState('');
+        const [submitError, setSubmitError] = useState('');
     const [editingReview, setEditingReview] = useState(null);
+    // Similar movies ("You Might Also Like")
+    const [similarMovies, setSimilarMovies] = useState([]);
 
     const fetchReviews = useCallback(async () => {
         setReviewsLoading(true);
@@ -99,12 +101,15 @@ export default function MovieDetailPage() {
         }
     }, [movieId, user]);
 
-    useEffect(() => {
+        useEffect(() => {
         const fetchMovie = async () => {
             const data = await getMovieDetails(movieId);
             if (data) {
                 setMovie(data.movie);
                 setShowtimes(data.showtimes);
+                // Fetch similar movies once we have the current movie's language
+                const similar = await getSimilarMovies(data.movie.id, data.movie.language);
+                setSimilarMovies(similar);
             }
             setLoading(false);
         };
@@ -213,11 +218,18 @@ export default function MovieDetailPage() {
         setNotifySubmitting(false);
     };
 
-    if (loading) {
+        if (loading) {
         return (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-                <div className="text-center py-20">
-                    <p className="text-gray-600 dark:text-gray-400 text-lg">Loading movie details...</p>
+                <div className="flex flex-col sm:flex-row gap-6 sm:gap-8 animate-pulse">
+                    <div className="w-full sm:w-56 md:w-72 flex-shrink-0 aspect-[2/3] bg-gray-300 dark:bg-gray-700 rounded-xl shadow-lg"></div>
+                    <div className="flex-1 space-y-4">
+                        <div className="h-9 bg-gray-300 dark:bg-gray-700 rounded w-3/4"></div>
+                        <div className="h-5 bg-gray-300 dark:bg-gray-700 rounded w-1/4"></div>
+                        <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-full"></div>
+                        <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-full"></div>
+                        <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-5/6"></div>
+                    </div>
                 </div>
             </div>
         );
@@ -591,6 +603,46 @@ export default function MovieDetailPage() {
                             </div>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {/* You Might Also Like - Similar movies based on language */}
+            {similarMovies.length >= 2 && (
+                <div>
+                    <h2 className="section-title text-2xl mb-4">You Might Also Like</h2>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+                        {similarMovies.map((simMovie) => (
+                            <Link
+                                key={simMovie.id}
+                                href={`/movies/${simMovie.id}`}
+                                className="card overflow-hidden animate-slide-up"
+                            >
+                                {simMovie.poster_url ? (
+                                    <div className="aspect-[2/3] w-full overflow-hidden">
+                                        <img
+                                            src={simMovie.poster_url}
+                                            alt={simMovie.title}
+                                            className="w-full h-full object-cover"
+                                            loading="lazy"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="aspect-[2/3] w-full bg-gray-200 dark:bg-gray-700 flex flex-col items-center justify-center gap-2">
+                                        <span className="text-3xl">🎬</span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-300 font-medium text-center px-2">Poster Coming Soon</span>
+                                    </div>
+                                )}
+                                <div className="p-4">
+                                    <h3 className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base truncate">{simMovie.title}</h3>
+                                    {simMovie.language && (
+                                        <span className="inline-block mt-2 text-xs font-medium text-[#C21807] dark:text-[#FF6B6B] bg-red-50 dark:bg-red-900/30 px-2 py-0.5 rounded-full">
+                                            {simMovie.language}
+                                        </span>
+                                    )}
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
                 </div>
             )}
 

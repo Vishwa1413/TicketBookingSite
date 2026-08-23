@@ -83,11 +83,23 @@ export default function HomePage() {
         }
     };
 
-    if (loading) {
+        if (loading) {
         return (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-                <div className="text-center py-20">
-                    <p className="text-gray-600 dark:text-gray-400 text-lg">{t('loadingMovies')}</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+                    {Array.from({ length: 10 }).map((_, index) => (
+                        <div
+                            key={index}
+                            className="card overflow-hidden animate-pulse"
+                            style={{ animationDelay: `${index * 0.05}s` }}
+                        >
+                            <div className="aspect-[2/3] w-full bg-gray-300 dark:bg-gray-700 rounded-t-2xl"></div>
+                            <div className="p-4 space-y-2">
+                                <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-3/4"></div>
+                                <div className="h-3 bg-gray-300 dark:bg-gray-700 rounded w-1/4"></div>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             </div>
         );

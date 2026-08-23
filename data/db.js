@@ -19,6 +19,29 @@ export async function getMovieReviews(movieId) {
     }
 }
 
+// Returns up to 6 movies that share the same language as the given movie,
+// excluding the given movie itself, ordered by release_date descending.
+export async function getSimilarMovies(movieId, language) {
+    try {
+        const { data, error } = await supabase
+            .from('movies')
+            .select('id, title, poster_url, language, release_date')
+            .eq('language', language)
+            .neq('id', Number(movieId))
+            .order('release_date', { ascending: false })
+            .limit(6);
+
+        if (error) {
+            console.error('Error fetching similar movies:', error);
+            return [];
+        }
+        return data || [];
+    } catch (err) {
+        console.error('Error fetching similar movies:', err);
+        return [];
+    }
+}
+
 export async function getTheaterAnalytics(theaterId) {
     try {
         const { data: shows, error: showsError } = await supabase
