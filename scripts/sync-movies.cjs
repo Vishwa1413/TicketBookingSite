@@ -484,16 +484,16 @@ async function syncMovies() {
 
     // --- Remove shows for movies that have finished their theatrical run ---
     // Real Tamil movies usually run in Tamil Nadu theaters for ~3-4 weeks (28 days) after release.
-    // Past that, they are typically pulled for newer releases. We delete all shows (removing
+    // Past that, they are commonly pulled for newer releases. We delete only show rows (removing
     // showtimes/bookability) but keep the movie row itself intact so existing bookings' history,
     // confirmations, and PDFs still reference valid movie data.
     // This uses a 28-day heuristic since there's no real data source for exactly when a movie is
     // pulled from Tamil Nadu theaters — this can be adjusted via THEATRICAL_RUN_DAYS if needed.
     console.log('\n--- Removing shows for movies past their theatrical run ---');
     let removedMoviesCount = 0;
-    const removedMovieTitles = [];
     try {
-        const cutoffStr = getDaysAgoString(THEATRICAL_RUN_DAYS);
+        // A movie is "past its theatrical run" when release_date is strictly older than this cutoff.
+        const cutoffStr = getDaysAgoString(THEATRICAL_RUN_DAYS); // e.g. today (2026-08-23) - 28 days => '2026-07-26'
 
         const { data: oldMovies, error: oldMoviesError } = await supabase
             .from('movies')
@@ -502,27 +502,41 @@ async function syncMovies() {
 
         if (oldMoviesError) {
             console.log('Warning: Could not query movies past their theatrical run:', oldMoviesError.message);
-        } else if (oldMovies && oldMovies.length > 0) {
-            for (const movie of oldMovies) {
+        } else {
+            const matched = oldMovies || [];
+
+            // TEMP DEBUG LOG — print today's calculated cutoff date and exactly which movies the
+            // query matched BEFORE deleting anything. This confirms the date comparison is finding
+            // the expected old releases (e.g. "Jana Nayagan" at 31 days past release).
+            const matchedDesc = matched.map(m => `${m.title} (id:${m.id})`).join(', ');
+            console.log(`Cutoff date: ${cutoffStr}. Found ${matched.length} movies with release_date more than ${THEATRICAL_RUN_DAYS} days in the past.`);
+            if (matched.length > 0) {
+                console.log(`Matched movies: ${matchedDesc}`);
+            }
+
+            const removedTitles = [];
+            for (const movie of matched) {
                 const { error: deleteError } = await supabase
                     .from('shows')
                     .delete()
                     .eq('movie_id', movie.id);
+
                 if (deleteError) {
-                    console.log(`Warning: Failed to remove shows for ${movie.title}:`, deleteError.message);
+                    console.log(`Warning: Failed to remove shows for ${movie.title} (id:${movie.id}):`, deleteError.message);
                 } else {
                     removedMoviesCount++;
-                    removedMovieTitles.push(movie.title);
+                    removedTitles.push(movie.title);
                 }
+            }
+
+            if (removedTitles.length > 0) {
+                console.log(`Removed shows for ${removedMoviesCount} movies past their theatrical run: ${removedTitles.join(', ')}`);
+            } else {
+                console.log('Theatrical-run cleanup complete. No movies found past their theatrical run.');
             }
         }
     } catch (err) {
         console.log('Warning: Theatrical-run cleanup step failed:', err.message);
-    }
-    if (removedMovieTitles.length > 0) {
-        console.log(`Removed shows for ${removedMoviesCount} movies past their theatrical run: ${removedMovieTitles.join(', ')}`);
-    } else {
-        console.log('Theatrical-run cleanup complete. No movies found past their theatrical run.');
     }
 }
 
