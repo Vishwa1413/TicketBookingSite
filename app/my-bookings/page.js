@@ -50,62 +50,11 @@ export default function MyBookingsPage() {
         return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     }
 
-    // Parses a show_time string like "7:00 PM" into the total minutes from midnight, or null if invalid.
-    // Handles 12-hour AM/PM correctly — 12:00 PM = noon (720), 12:00 AM = midnight (0) — and is
-    // tolerant of extra/irregular whitespace, lowercase am/pm, and trailing spaces.
-    function parseShowTimeToMinutes(timeStr) {
-        if (!timeStr) return null;
-        const cleaned = String(timeStr).trim().toUpperCase().replace(/\s+/g, ' ');
-        const match = cleaned.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
-        if (!match) return null;
-        let hours = parseInt(match[1], 10);
-        const minutes = parseInt(match[2], 10);
-        const meridiem = match[3];
-        if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-        if (meridiem === 'PM' && hours !== 12) hours += 12;
-        if (meridiem === 'AM' && hours === 12) hours = 0;
-        return hours * 60 + minutes;
-    }
-
-    // Builds a real JS Date for the exact moment a booking's show starts, by combining the
-    // booking's show_date (a YYYY-MM-DD calendar date) with the show_time (a time-of-day string
-    // like "7:00 PM"). Returns null if either can't be parsed.
-    function getShowDateTime(booking) {
-        const dateStr = booking.show_date;
-        if (!dateStr) return null;
-        const dateMatch = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        if (!dateMatch) return null;
-        const year = parseInt(dateMatch[1], 10);
-        const month = parseInt(dateMatch[2], 10) - 1; // Date months are 0-based
-        const day = parseInt(dateMatch[3], 10);
-        const minutes = parseShowTimeToMinutes(booking.shows?.show_time);
-        if (minutes === null) return null;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return new Date(year, month, day, hours, mins, 0, 0);
-    }
-
-    // A confirmed booking is cancellable only while its show datetime (real date + time) is still
-    // in the future. Unlike the previous time-of-day-only comparison, this correctly considers the
-    // calendar day the show is happening on, so a morning/afternoon show today is cancellable as
-    // long as the current time is before the show starts (not merely "already passed" in the evening).
+    // The Cancel button is now shown for EVERY confirmed booking, regardless of show date/time.
+    // The only condition controlling button visibility is the booking status — cancelled bookings
+    // (status === 'cancelled') do not get the button.
     const canCancelBooking = (booking) => {
-        if (booking.status !== 'confirmed') return false;
-        const showDateTime = getShowDateTime(booking);
-        // If the show date/time can't be parsed (e.g. legacy data), fall back to the previous
-        // time-of-day comparison so the button still behaves reasonably for such bookings.
-        // NOTE: The new show_date column defaults to current_date via the SQL migration, so ALL
-        // pre-existing bookings will show today's date even though they were originally booked on a
-        // different day. This is a known limitation for legacy rows and matters less going forward,
-        // since every NEW booking (via app/checkout/page.js) now stores an accurate show_date.
-        if (showDateTime === null) {
-            const now = new Date();
-            const nowMinutes = now.getHours() * 60 + now.getMinutes();
-            const showMinutes = parseShowTimeToMinutes(booking.shows?.show_time);
-            if (showMinutes === null) return true;
-            return showMinutes > nowMinutes;
-        }
-        return showDateTime > new Date();
+        return booking.status === 'confirmed';
     };
 
     const handleCancelBooking = async (bookingId) => {
