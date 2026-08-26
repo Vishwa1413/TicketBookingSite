@@ -8,8 +8,18 @@ import HamburgerMenu from '../components/HamburgerMenu';
 import './globals.css';
 
 export const metadata = {
-    title: 'Watch Your Show - Movie Ticket Booking',
-    description: 'Book movie tickets across Tamil Nadu',
+    title: {
+        default: 'Watch Your Show - Book Movie Tickets in Tamil Nadu',
+        template: '%s | Watch Your Show',
+    },
+    description: 'Book movie tickets across all 38 districts of Tamil Nadu. Browse Tamil movies, check showtimes, and book your seats instantly on Watch Your Show.',
+    keywords: ['movie tickets tamil nadu', 'tamil movie booking', 'book movie tickets', 'tamil nadu theaters', 'watch your show'],
+    openGraph: {
+        type: 'website',
+        siteName: 'Watch Your Show',
+        title: 'Watch Your Show - Book Movie Tickets in Tamil Nadu',
+        description: 'Book movie tickets across all 38 districts of Tamil Nadu. Browse Tamil movies, check showtimes, and book your seats instantly on Watch Your Show.',
+    },
 };
 
 export default function RootLayout({ children }) {

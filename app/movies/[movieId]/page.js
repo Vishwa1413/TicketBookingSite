@@ -9,6 +9,16 @@ import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 
+// SEO note: Per-movie dynamic metadata (generateMetadata / export const metadata) is
+// NOT added here because this is a client component ('use client'), where Next.js
+// metadata exports are unsupported and would throw a build error. Restructuring this
+// page into a server-component wrapper + client child to fetch title/poster/description
+// server-side was evaluated but rejected: this page drives interactive functionality
+// (booking flow, reviews, trailer modal, seat-lock polling) and the refactor would
+// risk breaking those working features. The page therefore inherits the root layout's
+// default metadata (app/layout.js), which is a safe non-breaking fallback. If dynamic
+// per-movie metadata is required later, do it carefully and re-test the booking flow.
+
 function formatRelativeDate(dateStr) {
     if (!dateStr) return '';
     const now = new Date();

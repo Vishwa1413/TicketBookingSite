@@ -6,6 +6,12 @@ import { useRouter } from 'next/navigation';
 import { getAllMovies, getDistricts } from '../data/mock';
 import { useLanguage } from '../context/LanguageContext';
 
+// SEO note: This is a client component ('use client'), so Next.js metadata exports
+// (`export const metadata`) are not supported here and would throw a build error.
+// The homepage relies on the root layout's default metadata (app/layout.js), which
+// already provides a suitable title and description for this page. Do not convert
+// this page into a server component just for metadata — that would break the
+// interactive movies grid (search, language filter, district selector).
 function formatReleaseDate(dateStr) {
     if (!dateStr) return '';
     const date = new Date(dateStr + 'T00:00:00');
