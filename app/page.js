@@ -140,7 +140,7 @@ export default function HomePage() {
                         <div className="p-4">
                             <h3 className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base truncate">{movie.title}</h3>
                             {showReleaseDate && movie.release_date && (
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Releasing {formatReleaseDate(movie.release_date)}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-300 mt-1">Releasing {formatReleaseDate(movie.release_date)}</p>
                             )}
                             {movie.language && (
                                 <span className="inline-block mt-2 text-xs font-medium text-[#C21807] dark:text-[#FF6B6B] bg-red-50 dark:bg-red-900/30 px-2 py-0.5 rounded-full">
@@ -218,13 +218,13 @@ export default function HomePage() {
                 <>
                     {nowShowing.length > 0 && (
                         <div className="mb-12">
-                            <h2 className="section-title text-2xl mb-6">{t('nowShowing')}</h2>
+                            <h2 className="section-title text-2xl mb-6 dark:text-white">{t('nowShowing')}</h2>
                             {renderMovieGrid(nowShowing)}
                         </div>
                     )}
                     {comingSoon.length > 0 && (
                         <div>
-                            <h2 className="section-title text-2xl mb-6">{t('comingSoon')}</h2>
+                            <h2 className="section-title text-2xl mb-6 dark:text-white">{t('comingSoon')}</h2>
                             {renderMovieGrid(comingSoon, true)}
                         </div>
                     )}
