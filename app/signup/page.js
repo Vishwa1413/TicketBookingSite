@@ -168,7 +168,7 @@ export default function SignupPage() {
                                     onChange={(e) => setName(e.target.value)}
                                     required
                                     className="input-field"
-                                    placeholder="John Doe"
+                                    placeholder="Enter Your Name"
                                 />
                             </div>
 
@@ -202,7 +202,7 @@ export default function SignupPage() {
                                     value={mobile}
                                     onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
                                     className="input-field"
-                                    placeholder="9876543210"
+                                    placeholder="Enter Your Mobile Number"
                                 />
                                 {mobile && !isValidMobile && (
                                     <p className="text-red-600 dark:text-red-400 text-xs mt-1">Enter a valid 10-digit mobile number.</p>
@@ -220,7 +220,7 @@ export default function SignupPage() {
                                     onChange={(e) => setEmail(e.target.value)}
                                     required
                                     className="input-field"
-                                    placeholder="you@gmail.com"
+                                    placeholder="yourgmail@gmail.com"
                                 />
                                 {email && !isValidEmail && (
                                     <p className="text-red-600 dark:text-red-400 text-xs mt-1">Enter a valid email address.</p>
