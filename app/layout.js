@@ -5,6 +5,7 @@ import { LanguageProvider } from '../context/LanguageContext';
 import RequireAuth from '../components/RequireAuth';
 import UserMenuClient from '../components/UserMenuClient';
 import HamburgerMenu from '../components/HamburgerMenu';
+import ServiceWorkerRegister from '../components/ServiceWorkerRegister';
 import './globals.css';
 
 export const metadata = {
@@ -14,12 +15,27 @@ export const metadata = {
     },
     description: 'Book movie tickets across all 38 districts of Tamil Nadu. Browse Tamil movies, check showtimes, and book your seats instantly on Watch Your Show.',
     keywords: ['movie tickets tamil nadu', 'tamil movie booking', 'book movie tickets', 'tamil nadu theaters', 'watch your show'],
+    applicationName: 'Watch Your Show',
+    appleWebApp: {
+        capable: true,
+        title: 'Watch Your Show',
+        statusBarStyle: 'default',
+    },
+    icons: {
+        apple: [{ url: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    },
     openGraph: {
         type: 'website',
         siteName: 'Watch Your Show',
         title: 'Watch Your Show - Book Movie Tickets in Tamil Nadu',
         description: 'Book movie tickets across all 38 districts of Tamil Nadu. Browse Tamil movies, check showtimes, and book your seats instantly on Watch Your Show.',
     },
+};
+
+export const viewport = {
+    width: 'device-width',
+    initialScale: 1,
+    themeColor: '#C21807',
 };
 
 export default function RootLayout({ children }) {
@@ -54,6 +70,7 @@ export default function RootLayout({ children }) {
                         </AuthProvider>
                     </LanguageProvider>
                 </ThemeProvider>
+                <ServiceWorkerRegister />
             </body>
         </html>
     );
