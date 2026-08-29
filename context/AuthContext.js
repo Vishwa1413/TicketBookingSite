@@ -81,12 +81,8 @@ export function AuthProvider({ children }) {
         localStorage.removeItem('currentUserEmail');
     };
 
-    if (loading) {
-        return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
-    }
-
     return (
-        <AuthContext.Provider value={{ user, login, signup, logout, updateUser }}>
+        <AuthContext.Provider value={{ user, loading, login, signup, logout, updateUser }}>
             {children}
         </AuthContext.Provider>
     );
